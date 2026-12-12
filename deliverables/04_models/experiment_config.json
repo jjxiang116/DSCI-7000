@@ -1,0 +1,213 @@
+{
+  "panel": "/vercel/share/v0-project/runs/TLC2024_20261212_190418_wah98jif/panel/zone_hour_panel.csv",
+  "quick_mode": false,
+  "seed": 2024,
+  "extra_seeds": [
+    2025,
+    2026
+  ],
+  "python": "3.13.17",
+  "pandas": "3.1.2",
+  "numpy": "2.5.5",
+  "scikit_learn": "1.10.0",
+  "splits": {
+    "train": [
+      "2024-01-01",
+      "2024-10-01"
+    ],
+    "val": [
+      "2024-10-01",
+      "2024-11-01"
+    ],
+    "test": [
+      "2024-11-01",
+      "2025-01-01"
+    ]
+  },
+  "feature_configs": {
+    "F0": [
+      "hour",
+      "dow",
+      "weekend",
+      "holiday",
+      "zone one-hot"
+    ],
+    "F1a": [
+      "hour",
+      "dow",
+      "weekend",
+      "holiday",
+      "lag_24",
+      "lag_168",
+      "zone one-hot"
+    ],
+    "F1b": [
+      "hour",
+      "dow",
+      "weekend",
+      "holiday",
+      "lag_24",
+      "lag_168",
+      "lag_1",
+      "zone one-hot"
+    ],
+    "F2": [
+      "hour",
+      "dow",
+      "weekend",
+      "holiday",
+      "lag_24",
+      "lag_168",
+      "lag_1",
+      "roll_mean_24",
+      "roll_std_24",
+      "roll_mean_168",
+      "zone one-hot"
+    ],
+    "F2g": [
+      "hour",
+      "dow",
+      "weekend",
+      "holiday",
+      "lag_24",
+      "lag_168",
+      "lag_2",
+      "roll_mean_24_g",
+      "roll_std_24_g",
+      "roll_mean_168_g",
+      "zone one-hot"
+    ]
+  },
+  "peak_hours_weekday": [
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21
+  ],
+  "demand_group_threshold": 46.75148288973384,
+  "stability_rule": "all full weeks improve and worst full week >= 0.5 x overall reduction",
+  "selected_params_shared_across_configs": {
+    "rf": {
+      "min_samples_leaf": 5,
+      "max_features": 0.33
+    },
+    "gbdt": {
+      "learning_rate": 0.1,
+      "max_leaf_nodes": 127
+    }
+  },
+  "tables": {
+    "T0a_train_profile_dow_hour": {
+      "file": "T0a_train_profile_dow_hour.csv",
+      "generated_by": "train_profile"
+    },
+    "T0b_peak_hour_check": {
+      "file": "T0b_peak_hour_check.csv",
+      "generated_by": "resolve_peak_hours"
+    },
+    "T1_sample_flow": {
+      "file": "T1_sample_flow.csv",
+      "generated_by": "run (sample bookkeeping)"
+    },
+    "T2a_errors_all_methods": {
+      "file": "T2a_errors_all_methods.csv",
+      "generated_by": "table_errors"
+    },
+    "T2b_main_and_decomposition": {
+      "file": "T2b_main_and_decomposition.csv",
+      "generated_by": "table_main"
+    },
+    "T3_feature_increment": {
+      "file": "T3_feature_increment.csv",
+      "generated_by": "table_increment"
+    },
+    "T4_grouped_errors": {
+      "file": "T4_grouped_errors.csv",
+      "generated_by": "table_grouped"
+    },
+    "T5a_stability_week_month": {
+      "file": "T5a_stability_week_month.csv",
+      "generated_by": "table_stability"
+    },
+    "T5b_stability_rule": {
+      "file": "T5b_stability_rule.csv",
+      "generated_by": "table_stability"
+    },
+    "T6a_sensitivity": {
+      "file": "T6a_sensitivity.csv",
+      "generated_by": "run (sensitivity block)"
+    },
+    "T6b_seed_variation": {
+      "file": "T6b_seed_variation.csv",
+      "generated_by": "run (seed block)"
+    },
+    "T6c_validation_tuning": {
+      "file": "T6c_validation_tuning.csv",
+      "generated_by": "tune"
+    },
+    "T6d_fit_times": {
+      "file": "T6d_fit_times.csv",
+      "generated_by": "fit"
+    },
+    "T7_permutation_importance_aux": {
+      "file": "T7_permutation_importance_aux.csv",
+      "generated_by": "table_importance"
+    },
+    "T8_zone_error_analysis": {
+      "file": "T8_zone_error_analysis.csv",
+      "generated_by": "table_zone_errors"
+    }
+  },
+  "figures": {
+    "Fig1_weekly_reduction_vs_naive168.png": "figures",
+    "Fig2_grouped_reduction_vs_naive168.png": "figures"
+  },
+  "protocol": "tune on Oct with F2; refit Jan-Oct; predict Nov-Dec once; one-step-ahead with observed lags; all methods on identical test rows; DST labels excluded",
+  "runtime_seconds": 879.2,
+  "processed_utc": "2026-12-12T19:22:44.363219+00:00",
+  "peak_hours_preset": [
+    7,
+    8,
+    9,
+    16,
+    17,
+    18,
+    19
+  ],
+  "peak_hour_audit": [
+    {
+      "preset_hours": [
+        7,
+        8,
+        9,
+        16,
+        17,
+        18,
+        19
+      ],
+      "train_top_hours": [
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21
+      ],
+      "overlap": 4,
+      "keep_preset": false,
+      "hours_used": [
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21
+      ]
+    }
+  ]
+}

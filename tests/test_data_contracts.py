@@ -7,7 +7,9 @@ import numpy as np
 import pandas as pd
 
 from team15_taxi.evaluation import attach_predictions, evaluate, integer_values, load_panel, skill_score
-from team15_taxi.experiments import T, Y, Z, build_features, table_stability
+from team15_taxi.experiments import (
+    T, Y, Z, build_features, resolve_peak_hours, table_stability, table_zone_errors,
+)
 
 
 class DataContractTests(unittest.TestCase):
@@ -95,6 +97,22 @@ class DataContractTests(unittest.TestCase):
         self.assertEqual(len(summary), 1)
         self.assertTrue(np.isnan(summary.loc[0, "rel_min"]))
         self.assertFalse(summary.loc[0, "stable"])
+
+    def test_peak_hours_switch_only_from_training_profile_when_preset_overlap_is_low(self):
+        hours = pd.date_range("2024-01-01", periods=24 * 14, freq="h")
+        frame = pd.DataFrame({
+            T: hours,
+            Y: np.where(hours.hour.isin(range(15, 22)), 100, 1),
+            "dow": hours.day_of_week,
+            "hour": hours.hour,
+            "holiday": 0,
+        })
+        selected, audit = resolve_peak_hours(
+            frame, pd.Series(True, index=frame.index), (7, 8, 9, 16, 17, 18, 19)
+        )
+        self.assertEqual(selected, (15, 16, 17, 18, 19, 20, 21))
+        self.assertEqual(int(audit.loc[0, "overlap"]), 4)
+        self.assertFalse(bool(audit.loc[0, "keep_preset"]))
 
     def test_lagged_and_rolling_features_do_not_read_target_or_future(self):
         hours = pd.date_range("2024-01-01", periods=220, freq="h")

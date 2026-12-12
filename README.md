@@ -33,19 +33,21 @@ uv run team15-taxi all --raw-dir data/raw --runs-dir runs
 1. 清洗官方行程，核验 12 个月来源、字段和数量守恒，输出来源指纹与逐月质量记录。
 2. 按官方 Taxi Zone 匹配 Manhattan 区域，构建完整的区域 × 本地小时面板，并记录零值、覆盖异常和夏令时标签。
 3. 独立核验上游/输出指纹、数量守恒、面板完整性和时间切分。
-4. 在共同有效样本上训练及比较前一小时/日/周基线、线性回归、随机森林和梯度提升，生成误差分析、消融实验、测试预测与图表。
+4. 在通过验证的面板上完成 RQ1 描述统计、时段/星期/月度/区域分析，导出统计表和四张图。
+5. 在共同有效样本上训练及比较前一小时/日/周基线、线性回归、随机森林和梯度提升，生成总体及区域误差、消融实验、测试预测与图表。
 
-每次完整运行都写入独立 `runs/` 子目录；仅当全部阶段完成且 ZIP 校验通过时才标记成功。原始月文件不会写入交付 ZIP。高峰定义固定为非节假日工作日 7–9 点与 16–19 点，不从测试结果反向挑选；覆盖异常检测是基于历史同星期、同时段总量的代理筛查，不等于对源数据真实完整性的证明；春季缺失小时与秋季重复小时按任务书进行审计并从目标样本中排除。
+每次完整运行都写入独立 `runs/` 子目录；仅当全部阶段完成且 ZIP 校验通过时才标记成功。原始月文件不会写入交付 ZIP。高峰判定先检查预设时段与训练期七个最高工作日小时的重合度；重合少于 5 小时则依任务书预先规定的规则改用训练期时段，并记录审计表，验证期和测试期不参与选择。覆盖异常检测是基于历史同星期、同时段总量的代理筛查，不等于对源数据真实完整性的证明；春季缺失小时与秋季重复小时按任务书进行审计并从目标样本中排除。
 
 ## 单独运行阶段
 
 ```bash
 uv run team15-taxi test
 uv run team15-taxi clean --help
-team15-taxi panel --help
-team15-taxi validate --help
-team15-taxi baseline --help
-team15-taxi experiment --help
+uv run team15-taxi panel --help
+uv run team15-taxi validate --help
+uv run team15-taxi baseline --help
+uv run team15-taxi eda --help
+uv run team15-taxi experiment --help
 ```
 
 `all` 的正式结果要求完整的全年官方 Parquet 数据与区域对照表。仓库不包含原始行程数据；程序不会把其他数据集、合成测试样本或不完整月份当作正式研究结果。
@@ -56,4 +58,13 @@ team15-taxi experiment --help
 - `src/team15_taxi/pipeline.py`：清洗、区域小时面板、独立验证与完整流程编排。
 - `src/team15_taxi/evaluation.py`：共同时间切分、季节性基线与统一指标实现。
 - `src/team15_taxi/experiments.py`：时间特征、滞后特征、模型实验、分组分析与图表。
+- `src/team15_taxi/eda.py`：RQ1 描述统计、时空分析和四张核心图表。
 - `src/team15_taxi/__main__.py`：模块启动适配层。
+
+## 中文项目文档与分析交付
+
+- [项目启动说明](docs/项目启动说明_zh.md)
+- [项目结构说明](docs/项目结构说明_zh.md)
+- [业务场景与实现对照](deliverables/00_admin/业务场景实现与验收对照_zh.md)
+- [结果与讨论初稿](deliverables/06_paper/研究方法与结果讨论初稿_zh.md)
+- [分场景结果索引](deliverables/07_appendix/交付结果索引_zh.md)

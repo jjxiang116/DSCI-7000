@@ -1,0 +1,13 @@
+month,source_file,raw_rows,missing_pickup_raw,missing_zone_raw,invalid_timestamp,outside_file_month,invalid_zone,outside_manhattan,retained_rows,dst_spring_retained_rows,dst_fall_retained_rows
+2024-01,yellow_tripdata_2024-01.parquet,2964624,0,0,0,18,0,317673,2646933,0,0
+2024-02,yellow_tripdata_2024-02.parquet,3007526,0,0,0,15,0,296740,2710771,0,0
+2024-03,yellow_tripdata_2024-03.parquet,3582628,0,0,0,23,0,383590,3199015,0,0
+2024-04,yellow_tripdata_2024-04.parquet,3514289,0,0,0,9,0,386911,3127369,0,0
+2024-05,yellow_tripdata_2024-05.parquet,3723833,0,0,0,33,0,427702,3296098,0,0
+2024-06,yellow_tripdata_2024-06.parquet,3539193,0,0,0,51,0,411244,3127898,0,0
+2024-07,yellow_tripdata_2024-07.parquet,3076903,0,0,0,47,0,397528,2679328,0,0
+2024-08,yellow_tripdata_2024-08.parquet,2979183,0,0,0,51,0,405700,2573432,0,0
+2024-09,yellow_tripdata_2024-09.parquet,3633030,0,0,0,49,0,452850,3180131,0,0
+2024-10,yellow_tripdata_2024-10.parquet,3833771,0,0,0,40,0,455828,3377903,0,0
+2024-11,yellow_tripdata_2024-11.parquet,3646369,0,0,0,50,0,414385,3231934,0,9274
+2024-12,yellow_tripdata_2024-12.parquet,3668371,0,0,0,34,0,417441,3250896,0,0

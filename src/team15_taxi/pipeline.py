@@ -31,6 +31,7 @@ from .data.validator import validator
 
 # 四、基线与评价
 from . import evaluation as baseline
+from . import eda
 
 
 
@@ -449,13 +450,17 @@ def _create_pipeline():
             report=json.loads((out/'validation_report.json').read_text(encoding='utf-8'))
             if report['status']!='PASS': raise RuntimeError('独立验证未通过')
             state['counts']=report['counts']
-            # 第四步只读已验证面板；模型、基线和消融共用同一预测样本。
-            step('第四步：模型实验与统一评估', [*ENTRY, 'experiment',
+            # 第四步：从通过验证的面板生成 RQ1 描述统计与核心图表。
+            step('第四步：描述统计与时空探索分析', [*ENTRY, 'eda',
+                 '--panel', out/'panel'/'zone_hour_panel.csv', '--output-dir', out/'eda'])
+            # 第五步只读同一份已验证面板；各模型及消融实验共用预测样本。
+            step('第五步：模型实验与统一评估', [*ENTRY, 'experiment',
                  '--panel', out/'panel'/'zone_hour_panel.csv', '--output-dir', out/'experiments'])
-            say('模型实验完成。打包面板、模型结果和可追溯质量证据；原始及逐月清洗数据仍保留在本机。')
+            say('探索分析和模型实验完成。打包面板、场景结果和可追溯质量证据；原始及逐月清洗数据仍保留在本机。')
             # 打包可交付分析结果，但不包含原始行程或人工测试临时目录。
             paths=[out/'cleaned'/n for n in ['cleaning_summary.csv', 'data_source_manifest.csv', 'manhattan_zones.csv', 'cleaning.log', 'manifest.json']]
             paths += [p for p in (out/'panel').iterdir() if p.is_file()]
+            paths += [p for p in (out/'eda').rglob('*') if p.is_file()]
             paths += [p for p in (out/'experiments').rglob('*') if p.is_file()]
             paths += [out/'validation_report.json', out/'environment.txt', log, out/'synthetic_tests.log']
             bundle=out/'Team15_2024_Analysis_Results.zip'
@@ -532,7 +537,8 @@ def dispatch(argv=None):
         'panel': (panel.cli, '第二步：构建区域—小时面板'),
         'validate': (validator.cli, '第三步：独立验证面板及数据质量'),
         'baseline': (baseline.cli, '复用统一评价模块计算季节性基线'),
-        'experiment': (lambda args: experiments_cli(args), '第四步：训练模型并统一评估'),
+        'eda': (eda.cli, '第四步：生成 RQ1 描述统计和时空图表'),
+        'experiment': (lambda args: experiments_cli(args), '第五步：训练模型并统一评估'),
         'test': (lambda args: run_all_tests(), '全部数据清洗、面板、输入契约与特征时序测试'),
         'test-cleaning': (lambda args: run_tests([CleaningTests]), '清洗自动化测试'),
         'test-panel': (lambda args: run_tests([PanelTests]), '面板自动化测试'),

@@ -89,8 +89,8 @@ def config_columns(zone_cols):
             'F2g': f0 + PERIODIC + ['lag_2'] + GAP_ROLLS}
 
 
-def groups(df, train_mask):
-    df['peak_flag'] = base.peak_flag(df[T], base.PEAK_HOURS)
+def groups(df, train_mask, peak_hours=base.PEAK_HOURS):
+    df['peak_flag'] = base.peak_flag(df[T], peak_hours)
     zone_mean = df.loc[train_mask].groupby(Z)[Y].mean()
     thr = float(zone_mean.median())
     df['demand_group'] = df[Z].map((zone_mean > thr).map({True: 'high', False: 'low'})).fillna('unassigned')
@@ -191,9 +191,30 @@ def compare(ev, model, ref, boot=True):
 
 
 def table_errors(ev, methods):
-    """T2a: error of every method on the common test rows."""
+    """T2a：共同测试样本上各方法的总体误差。"""
     return pd.DataFrame([{'model': m, 'n': len(ev), **dict(zip(('MAE', 'RMSE', 'WAPE'), metrics(ev, m)))}
                          for m in methods])
+
+
+def table_zone_errors(ev, methods):
+    """T8：按曼哈顿区域汇总全部指定模型的测试误差，不筛选区域。"""
+    rows = []
+    for zone, part in ev.groupby(Z, sort=True):
+        for method in methods:
+            error = part[method] - part[Y]
+            actual_total = float(part[Y].sum())
+            rows.append({
+                'LocationID': int(zone),
+                'model': method,
+                'n': len(part),
+                'actual_pickups_total': actual_total,
+                'MAE': float(error.abs().mean()),
+                'RMSE': float(np.sqrt(np.square(error).mean())),
+                'WAPE': float(error.abs().sum() / actual_total) if actual_total > 0 else np.nan,
+            })
+    result = pd.DataFrame(rows)
+    result['MAE_rank_within_model'] = result.groupby('model')['MAE'].rank(method='min', ascending=False).astype('int64')
+    return result
 
 
 def table_main(ev):
@@ -310,7 +331,16 @@ def peak_check(df, train_mask, preset=base.PRESET_PEAK_HOURS):
                           'overlap': overlap, 'keep_preset': overlap >= 5}])
 
 
-def figures(stab, grouped, out):
+def resolve_peak_hours(df, train_mask, preset=base.PRESET_PEAK_HOURS):
+    """按预先声明的重合门槛确定分组时段，只读取训练期需求曲线。"""
+    audit = peak_check(df, train_mask, preset)
+    row = audit.iloc[0]
+    selected = tuple(preset if row['keep_preset'] else row['train_top_hours'])
+    audit = audit.assign(hours_used=str(list(selected)))
+    return selected, audit
+
+
+def figures(stab, grouped, out, peak_hours=base.PEAK_HOURS):
     try:
         import matplotlib
         matplotlib.use('Agg')
@@ -332,7 +362,8 @@ def figures(stab, grouped, out):
     fig.savefig(out / 'Fig1_weekly_reduction_vs_naive168.png', dpi=200)
     made.append('Fig1_weekly_reduction_vs_naive168.png')
     g = grouped[grouped.reference.eq('naive_168h') & grouped.grouping.ne('peak_x_demand')]
-    readable = {'peak_flag=0': 'Off-peak', 'peak_flag=1': 'Peak (15-21h wkday)', 'weekend=0': 'Weekday',
+    peak_label = f"Peak {list(peak_hours)}h weekday"
+    readable = {'peak_flag=0': 'Off-peak', 'peak_flag=1': peak_label, 'weekend=0': 'Weekday',
                 'weekend=1': 'Weekend', 'demand_group=high': 'High-demand zones', 'demand_group=low': 'Low-demand zones'}
     labels = [readable.get(x, x) for x in (g.grouping + '=' + g.group).unique()]
     models = list(g.model.unique())
@@ -381,7 +412,11 @@ def run(panel, output, quick=False):
     all_feats = sorted(set(sum(configs.values(), [])))
     complete = df[all_feats].notna().all(axis=1) & df[Y].notna() & ~df.dst_affected
     tr, va, te = (df.index[complete & df.split.eq(s)] for s in ('train', 'val', 'test'))
-    df, thr, zone_mean = groups(df, df.split.eq('train') & usable)
+
+    # 高峰时段的调整规则只查看训练期分布，验证与测试数据不参与时段选择。
+    train_mask = df.split.eq('train') & usable
+    peak_hours_used, peak_audit = resolve_peak_hours(df, train_mask, tuple(base.PEAK_HOURS))
+    df, thr, zone_mean = groups(df, train_mask, peak_hours_used)
     if quick:
         tr = pd.Index(np.random.default_rng(SEED).choice(tr, min(len(tr), 60_000), replace=False)).sort_values()
     both = tr.union(va)
@@ -421,8 +456,7 @@ def run(panel, output, quick=False):
     tables = {}
     train_mask = df.split.eq('train') & usable
     tables['T0a_train_profile_dow_hour'] = (train_profile(df, train_mask), 'train_profile')
-    tables['T0b_peak_hour_check'] = (peak_check(df, train_mask).assign(
-        hours_used=str(list(base.PEAK_HOURS))), 'peak_check')
+    tables['T0b_peak_hour_check'] = (peak_audit, 'resolve_peak_hours')
     near_zero = zone_mean.index[zone_mean < NEAR_ZERO].tolist()
     sample = pd.DataFrame([
         {'item': 'zones', 'value': len(zones)},
@@ -439,6 +473,8 @@ def run(panel, output, quick=False):
     tables['T1_sample_flow'] = (sample, 'run (sample bookkeeping)')
     tables['T2a_errors_all_methods'] = (table_errors(ev, BASELINES + ml_all + extra), 'table_errors')
     tables['T2b_main_and_decomposition'] = (table_main(ev), 'table_main')
+    tables['T8_zone_error_analysis'] = (table_zone_errors(
+        ev, BASELINES + ['rf_F2', 'gbdt_F2', 'lr_F2']), 'table_zone_errors')
     tables['T3_feature_increment'] = (table_increment(ev), 'table_increment')
     grouped = table_grouped(ev, main_ml, refs)
     tables['T4_grouped_errors'] = (grouped, 'table_grouped')
@@ -470,7 +506,7 @@ def run(panel, output, quick=False):
         tbl.to_csv(out / f'{name}.csv', index=name.startswith('T0a'))
     keep = [Z, T, 'split', Y, 'peak_flag', 'weekend', 'holiday', 'demand_group'] + BASELINES + ml_all + extra
     ev[keep].to_csv(out / 'test_predictions.csv.gz', index=False)
-    figs = figures(stab, grouped, out)
+    figs = figures(stab, grouped, out, peak_hours_used)
 
     (out / 'experiment_manifest.json').write_text(json.dumps({
         'panel': str(panel), 'quick_mode': quick, 'seed': SEED, 'extra_seeds': list(EXTRA_SEEDS),
@@ -479,7 +515,9 @@ def run(panel, output, quick=False):
         'splits': base.SPLITS,
         'feature_configs': {k: [c for c in v if not c.startswith('zone_')] + ['zone one-hot']
                             for k, v in configs.items()},
-        'peak_hours_weekday': list(base.PEAK_HOURS), 'demand_group_threshold': thr,
+        'peak_hours_preset': list(tuple(base.PEAK_HOURS)),
+        'peak_hours_weekday': list(peak_hours_used),
+        'peak_hour_audit': peak_audit.to_dict(orient='records'), 'demand_group_threshold': thr,
         'stability_rule': f'all full weeks improve and worst full week >= {STABLE_SHARE} x overall reduction',
         'selected_params_shared_across_configs': chosen,
         'tables': {k: {'file': f'{k}.csv', 'generated_by': f} for k, (_, f) in tables.items()},
