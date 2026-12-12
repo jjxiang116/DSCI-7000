@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from team15_taxi.evaluation import attach_predictions, integer_values, load_panel, skill_score
+from team15_taxi.evaluation import attach_predictions, evaluate, integer_values, load_panel, skill_score
 from team15_taxi.experiments import T, Y, Z, build_features, table_stability
 
 
@@ -51,6 +51,24 @@ class DataContractTests(unittest.TestCase):
         })
         with self.assertRaisesRegex(ValueError, "非负有限数值"):
             attach_predictions(panel_keys, [path], "LocationID", "pickup_hour")
+
+    def test_evaluation_keeps_missing_group_labels_in_unassigned_bucket(self):
+        frame = pd.DataFrame({
+            "split": ["test", "test", "test"],
+            "eligible": [True, True, True],
+            "pickup_count": [2.0, 4.0, 3.0],
+            "naive_ref": [1.0, 4.0, 2.0],
+            "model": [2.0, 2.0, 1.0],
+            "demand_group": ["low", None, "high"],
+        })
+        result = evaluate(
+            frame, "pickup_count", ["naive_ref", "model"], ["test"],
+            groupings=["all", "demand_group"], reference="naive_ref",
+        )
+        grouped = result[result.grouping.eq("demand_group")]
+        self.assertEqual(grouped.n.groupby(grouped.model).sum().to_dict(), {"model": 3, "naive_ref": 3})
+        missing = grouped[grouped.group.eq("unassigned")]
+        self.assertEqual(missing.n.unique().tolist(), [1])
 
     def test_zero_reference_skill_is_nan_without_runtime_warning(self):
         with warnings.catch_warnings(record=True) as caught:

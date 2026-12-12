@@ -194,7 +194,10 @@ def evaluate(df, y, models, eval_splits, groupings=GROUPINGS, reference=REFERENC
         if part.empty:
             raise ValueError(f'No common evaluation rows in {split}')
         for grouping in groupings:
-            keys = pd.Series('all', index=part.index) if grouping == 'all' else part[grouping]
+            if grouping == 'all':
+                keys = pd.Series('all', index=part.index)
+            else:
+                keys = part[grouping].astype('object').where(part[grouping].notna(), 'unassigned')
             for group, g in part.groupby(keys, sort=True):
                 for m in models:
                     e = g[m] - g[y]

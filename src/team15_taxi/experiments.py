@@ -93,7 +93,7 @@ def groups(df, train_mask):
     df['peak_flag'] = base.peak_flag(df[T], base.PEAK_HOURS)
     zone_mean = df.loc[train_mask].groupby(Z)[Y].mean()
     thr = float(zone_mean.median())
-    df['demand_group'] = df[Z].map((zone_mean > thr).map({True: 'high', False: 'low'}))
+    df['demand_group'] = df[Z].map((zone_mean > thr).map({True: 'high', False: 'low'})).fillna('unassigned')
     df['peak_x_demand'] = np.where(df.peak_flag.eq(1), 'peak', 'offpeak') + '_' + df.demand_group
     return df, thr, zone_mean
 
@@ -223,7 +223,8 @@ def table_grouped(ev, ml, refs):
     """T4: every pre-specified group is reported, favourable or not."""
     rows = []
     for g in ('peak_flag', 'weekend', 'demand_group', 'peak_x_demand'):
-        for level, part in ev.groupby(g, sort=True):
+        group_values = ev[g].astype('object').where(ev[g].notna(), 'unassigned')
+        for level, part in ev.groupby(group_values, sort=True):
             for b in refs:
                 for m in ml:
                     rows.append({'grouping': g, 'group': str(level), 'share': len(part) / len(ev),
