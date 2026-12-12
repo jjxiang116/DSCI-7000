@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "team15-taxi-demand"
+version = "1.0.0"
+description = "2024 NYC Manhattan yellow taxi hourly pickup forecasting pipeline"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.26,<3",
+  "pandas>=2.2,<4",
+  "pyarrow>=17,<25",
+  "scikit-learn>=1.5,<2",
+  "matplotlib>=3.9,<4",
+]
+
+[project.scripts]
+team15-taxi = "team15_taxi.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

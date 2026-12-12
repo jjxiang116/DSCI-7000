@@ -1,24 +1,15 @@
-"""Team 15 | Stage 05: features, RF / GBDT vs baselines, increment, grouped and sensitivity analysis.
+"""Team 15 第四步：特征构建、模型比较、消融实验与误差分组。
 
-Answers, on one common out-of-sample test set (Nov-Dec 2024):
-  RQ  how much RF / GBDT reduce error relative to Naive-24h and Naive-168h, and whether
-      the reduction holds week by week. The reduction is split into the part any method
-      gets from fresher information (Naive-1h, linear regression on the same features)
-      and the part due to non-linear modelling (tree model vs linear regression).
-  SQ1 what each block of history adds: F0 -> F1a (24h/168h lags, periodicity)
-      -> F1b (+lag_1, short-term persistence) -> F2 (+rolling statistics).
-  SQ2 whether the reduction differs by peak / weekend / zone-demand group.
-Sensitivity: one-hour gap (lag_2 instead of lag_1), Poisson loss, random seeds.
-Every output table names the function that produced it (see manifest).
+研究问题：在同一 2024 年 11—12 月测试样本上比较季节性基线、线性回归、
+随机森林与梯度提升；拆解滞后与滚动特征增量，并按高峰、周末和区域需求分组。
+敏感性分析包括一小时缺口、Poisson 损失与随机种子；每张结果表均记录生成函数。
 
-Input: zone-hour panel (stage 02) or, as a temporary bridge, the stage 01 output dir.
-Python 3.10+, pandas>=2.0, numpy, scikit-learn>=1.3, matplotlib (figures only).
+输入必须是通过独立校验的区域—小时面板；时间分割、节假日和指标统一复用
+``evaluation`` 模块，避免成员间使用不同口径。
 """
 import argparse
-import importlib
 import json
 import platform
-import sys
 import time as clock
 from datetime import datetime, timezone
 from itertools import product
@@ -30,8 +21,7 @@ import sklearn
 from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
 from sklearn.linear_model import LinearRegression
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-base = importlib.import_module('04_baseline_and_eval')
+from . import evaluation as base
 
 SEED = 2024
 EXTRA_SEEDS = (2025, 2026)
@@ -52,45 +42,12 @@ QUICK_GRIDS = {'rf': [dict(min_samples_leaf=10, max_features=0.5)],
                'gbdt': [dict(learning_rate=0.1, max_leaf_nodes=31)]}
 
 
-# ---------- optional bridge from stage 01 output ----------
-
-def panel_from_cleaned(cleaned_dir, out_path, low_share=0.1):
-    """Count trips per zone-hour from stage 01 files, fill the grid, flag coverage gaps.
-
-    Temporary bridge until stage 02 is merged. An hour is treated as missing for all
-    zones when the Manhattan total is below `low_share` of the median total for the same
-    weekday and hour over the year: such drops point to missing files or vendor feeds,
-    not to demand. Other zone-hours without trips are real zeros.
-    """
-    cleaned_dir = Path(cleaned_dir)
-    man = json.loads((cleaned_dir / 'manifest.json').read_text(encoding='utf-8'))
-    if man.get('months_processed') != list(range(1, 13)):
-        raise ValueError('Stage 01 manifest does not cover all 12 months')
-    zones = pd.read_csv(cleaned_dir / 'manhattan_zones.csv').LocationID.astype('int64')
-    parts = []
-    for m in range(1, 13):
-        f = cleaned_dir / f'manhattan_pickups_2024-{m:02d}.csv.gz'
-        for ch in pd.read_csv(f, usecols=['tpep_pickup_datetime', 'LocationID'], chunksize=1_000_000):
-            h = pd.to_datetime(ch.tpep_pickup_datetime).dt.floor('h')
-            parts.append(ch.assign(h=h).groupby(['LocationID', 'h']).size())
-    counts = pd.concat(parts).groupby(level=[0, 1]).sum()
-    hours = pd.date_range('2024-01-01', '2024-12-31 23:00', freq='h')
-    grid = pd.MultiIndex.from_product([zones, hours], names=[Z, T])
-    panel = counts.reindex(grid, fill_value=0).rename(Y).astype('float64').reset_index()
-    total = panel.groupby(T)[Y].sum()
-    typical = total.groupby([total.index.dayofweek, total.index.hour]).transform('median')
-    flagged = total.index[(total < low_share * typical) | total.eq(0)]
-    panel.loc[panel[T].isin(flagged), Y] = np.nan
-    panel.to_csv(out_path, index=False)
-    report = pd.DataFrame({'hour': flagged, 'manhattan_total': total[flagged].to_numpy(),
-                           'typical_same_dow_hour': typical[flagged].to_numpy()})
-    return out_path, report
-
+# 所有模型只读取第二步构建并由第三步验证的面板，避免旧桥接逻辑改变零值/DST口径。
 
 # ---------- features ----------
 
 def build_features(df, usable):
-    """Calendar, lag and rolling features from hours strictly before the target hour.
+    """只用目标时点以前的信息构造日历、滞后及滚动特征；缺失覆盖和 DST 标签保持为缺失。
 
     The panel is a complete, sorted zone x wall-clock grid, so shifting by k rows within a
     zone gives the value k wall-clock hours earlier. Unusable source hours (missing data,
@@ -99,7 +56,7 @@ def build_features(df, usable):
     """
     t = df[T]
     df['hour'] = t.dt.hour
-    df['dow'] = t.dt.dayofweek
+    df['dow'] = t.dt.day_of_week
     df['weekend'] = (df.dow >= 5).astype('int8')
     df['holiday'] = t.dt.date.isin(base.holiday_dates()).astype('int8')
     wide = df.assign(v=df[Y].where(usable)).pivot(index=T, columns=Z, values='v')
@@ -297,13 +254,17 @@ def table_stability(ev, ml, refs, overall):
     summ = []
     for (m, b), g in full.groupby(['model', 'reference']):
         rel_all = overall[(m, b)]
-        worst = g.relMAE_reduction.min()
+        # 参考模型误差为零时，相对降幅没有定义；保留 NaN 并将稳定性判为未知/不成立。
+        finite = g.relMAE_reduction.dropna()
+        worst = float(finite.min()) if not finite.empty else np.nan
+        worst_week = g.loc[finite.idxmin(), 'period'] if not finite.empty else None
+        stable = bool(not finite.empty and (g.dMAE < 0).all() and rel_all > 0
+                      and worst >= STABLE_SHARE * rel_all)
         summ.append({'model': m, 'reference': b, 'full_weeks': len(g),
                      'weeks_improved': int((g.dMAE < 0).sum()),
                      'rel_overall': rel_all, 'rel_min': worst,
                      'rel_median': g.relMAE_reduction.median(), 'rel_max': g.relMAE_reduction.max(),
-                     'worst_week': g.loc[g.relMAE_reduction.idxmin(), 'period'],
-                     'stable': bool((g.dMAE < 0).all() and rel_all > 0 and worst >= STABLE_SHARE * rel_all)})
+                     'worst_week': worst_week, 'stable': stable})
     return detail, pd.DataFrame(summ)
 
 
@@ -531,24 +492,18 @@ def run(panel, output, quick=False):
     return tables
 
 
-if __name__ == '__main__':
+def cli(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    src = ap.add_mutually_exclusive_group(required=True)
-    src.add_argument('--panel', help='zone-hour panel from stage 02 (LocationID, pickup_hour, pickup_count)')
-    src.add_argument('--cleaned-dir', help='stage 01 output dir; builds the panel first (temporary bridge)')
+    ap.add_argument('--panel', required=True, help='已验证面板路径（LocationID、pickup_hour、pickup_count）')
     ap.add_argument('--output-dir', default='results')
-    ap.add_argument('--peak-hours', nargs='+', type=int,
-                    help='override preset peak hours (only as T0b_peak_hour_check prescribes)')
-    ap.add_argument('--quick', action='store_true', help='small grid and training subsample, smoke tests only')
-    a = ap.parse_args()
-    if a.peak_hours:
-        base.PEAK_HOURS = tuple(a.peak_hours)
-    panel = a.panel
-    if a.cleaned_dir:
-        Path(a.output_dir).mkdir(parents=True, exist_ok=True)
-        panel, flagged = panel_from_cleaned(a.cleaned_dir, Path(a.output_dir) / 'zone_hour_panel.csv.gz')
-        flagged.to_csv(Path(a.output_dir) / 'T1b_coverage_flagged_hours.csv', index=False)
-        print(f'panel built: {panel}; hours set missing for coverage: {len(flagged)}')
-    res = run(panel, a.output_dir, a.quick)
-    print(res['T2b_main_and_decomposition'][0][['model', 'reference', 'MAE', 'dMAE', 'relMAE_reduction']]
+    ap.add_argument('--peak-hours', nargs='+', type=int, help='预先确定的工作日高峰小时')
+    ap.add_argument('--quick', action='store_true', help='缩小训练和参数网格，仅用于冒烟测试')
+    args = ap.parse_args(argv)
+    if args.peak_hours:
+        if any(hour < 0 or hour > 23 for hour in args.peak_hours):
+            ap.error('高峰小时必须介于 0 至 23')
+        base.PEAK_HOURS = tuple(sorted(set(args.peak_hours)))
+    results = run(args.panel, args.output_dir, args.quick)
+    print(results['T2b_main_and_decomposition'][0][['model', 'reference', 'MAE', 'dMAE', 'relMAE_reduction']]
           .to_string(index=False))
+    return 0

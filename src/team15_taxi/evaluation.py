@@ -22,12 +22,9 @@ SPLITS = {'train': ('2024-01-01', '2024-10-01'),
 BASELINES = {'naive_1h': 1, 'naive_24h': 24, 'naive_168h': 168}
 REFERENCE = 'naive_168h'          # skill = 1 - MAE(model) / MAE(reference)
 GROUPINGS = ['all', 'peak_flag', 'weekend', 'demand_group']
-# Non-holiday weekday peak hours, shared with stage 05.
-# Preset was (7, 8, 9, 16, 17, 18, 19). On the real 2024 panel the rule in chapter 3.7
-# (stage 05, peak_check) found the 7 busiest training-period weekday hours to be 15-21,
-# overlapping the preset in only 4 hours, so the rule replaced the preset with 15-21.
-PEAK_HOURS = (15, 16, 17, 18, 19, 20, 21)
-PRESET_PEAK_HOURS = (7, 8, 9, 16, 17, 18, 19)
+# 高峰必须在查看结果前固定，遵循任务书的非节假日工作日早/晚高峰先验定义。
+PEAK_HOURS = (7, 8, 9, 16, 17, 18, 19)
+PRESET_PEAK_HOURS = PEAK_HOURS
 
 
 # ---------- loading and validation ----------
@@ -39,36 +36,82 @@ def read_table(path):
     return pd.read_csv(path)
 
 
+def integer_values(values, label, *, positive=False):
+    """校验区域键等整数列，拒绝缺失、小数、无穷值及非法区域编号。"""
+    numeric = pd.to_numeric(values, errors='coerce')
+    array = numeric.to_numpy(dtype='float64', na_value=np.nan)
+    invalid = numeric.isna().any() or not np.isfinite(array).all() or not np.equal(array, np.floor(array)).all()
+    if positive:
+        invalid = invalid or (array <= 0).any()
+    if invalid:
+        raise ValueError(f'{label} 必须为有效的{ "正" if positive else "" }整数')
+    return numeric.astype('int64')
+
+
+def skill_score(values, reference_values):
+    """计算相对误差改善率；参考误差为零时返回 NaN，不发出除零警告。"""
+    values = np.asarray(values, dtype='float64')
+    reference_values = np.asarray(reference_values, dtype='float64')
+    ratio = np.full(values.shape, np.nan, dtype='float64')
+    valid = np.isfinite(reference_values) & (reference_values != 0)
+    np.divide(values, reference_values, out=ratio, where=valid)
+    return 1 - ratio
+
+
 def dst_labels(year=YEAR):
-    """Wall-clock labels that are not one real hour: spring gap and fall repeat."""
+    """返回纽约本地时间中春季不存在和秋季重复的两个小时标签。"""
     hours = pd.date_range(f'{year}-01-01', f'{year}-12-31 23:00', freq='h')
     local = hours.tz_localize(TZ, nonexistent='NaT', ambiguous='NaT')
     return set(hours[local.isna()])
 
 
+# 兼容项目内既有测试与基线调用；具体实现仍只有一份。
+get_dst_labels = dst_labels
+
+
 def load_panel(path, zone, time, y):
-    df = read_table(path)
-    missing = {zone, time, y} - set(df.columns)
+    """先核对文件头，再读取并验证面板的业务键、计数和全年小时覆盖。"""
+    path = Path(path)
+    if path.suffix == '.parquet':
+        import pyarrow.parquet as pq
+        available = pq.ParquetFile(path).schema.names
+    else:
+        available = pd.read_csv(path, nrows=0, keep_default_na=False).columns
+    missing = {zone, time, y} - set(available)
     if missing:
-        raise ValueError(f'Panel lacks columns: {sorted(missing)}')
+        raise ValueError(f'面板缺少必需字段：{sorted(missing)}')
+
+    df = pd.read_parquet(path) if path.suffix == '.parquet' else pd.read_csv(path, keep_default_na=False)
+    if df.empty:
+        raise ValueError('面板不能为空')
     t = pd.to_datetime(df[time], errors='raise')
+    if t.isna().any():
+        raise ValueError(f'{time} 含缺失时间')
     if getattr(t.dt, 'tz', None) is not None:
-        raise ValueError('Expected naive local wall-clock hours, got tz-aware timestamps')
+        raise ValueError('面板时间必须是纽约当地无时区时间，不能直接混入带时区时间')
     if not (t == t.dt.floor('h')).all():
-        raise ValueError(f'{time} must be on the hour')
+        raise ValueError(f'{time} 必须落在整点')
     df[time] = t
-    df[zone] = pd.to_numeric(df[zone], errors='raise').astype('int64')
-    df[y] = pd.to_numeric(df[y], errors='coerce')
-    if (df[y] < 0).any():
-        raise ValueError('Negative pickup_count')
+    df[zone] = integer_values(df[zone], zone, positive=True)
+
+    raw_target = df[y].replace('', np.nan)
+    target = pd.to_numeric(raw_target, errors='coerce')
+    if (raw_target.notna() & target.isna()).any():
+        raise ValueError(f'{y} 含无法解析的非空值')
+    observed = target.dropna().to_numpy(dtype='float64')
+    if (not np.isfinite(observed).all() or not np.equal(observed, np.floor(observed)).all()
+            or (observed < 0).any()):
+        raise ValueError(f'{y} 必须是非负整数；缺失值只允许表示未知覆盖')
+    df[y] = target
+
     if df.duplicated([zone, time]).any():
-        raise ValueError('Duplicate zone-hour rows (fall-back hour must be one row per zone)')
+        raise ValueError('区域—小时组合重复；秋季重复小时不得被重复计数')
     expected = pd.date_range(f'{YEAR}-01-01', f'{YEAR}-12-31 23:00', freq='h')
     per_zone = df.groupby(zone)[time].nunique()
-    if (per_zone != len(expected)).any() or not df[time].isin(expected).all():
+    if per_zone.empty or (per_zone != len(expected)).any() or not df[time].isin(expected).all():
         bad = per_zone[per_zone != len(expected)]
-        raise ValueError(f'Incomplete zone-hour grid ({len(expected)} labels expected); '
-                         f'zones affected: {bad.index.tolist()[:10]}')
+        raise ValueError(f'全年小时索引不完整（每区域应有 {len(expected)} 个标签）；'
+                         f'异常区域：{bad.index.tolist()[:10]}')
     return df.sort_values([zone, time]).reset_index(drop=True)
 
 
@@ -119,7 +162,7 @@ def holiday_dates(year=YEAR):
 
 def peak_flag(t, peak_hours=PEAK_HOURS):
     """Single definition used by stages 04 and 05: non-holiday weekday, listed hours."""
-    weekday = (t.dt.dayofweek < 5) & ~t.dt.date.isin(holiday_dates())
+    weekday = (t.dt.day_of_week < 5) & ~t.dt.date.isin(holiday_dates())
     return (weekday & t.dt.hour.isin(list(peak_hours))).astype('int8')
 
 
@@ -161,8 +204,10 @@ def evaluate(df, y, models, eval_splits, groupings=GROUPINGS, reference=REFERENC
     if reference in models:
         ref = out[out.model.eq(reference)].set_index(['split', 'grouping', 'group'])
         idx = out.set_index(['split', 'grouping', 'group']).index
-        out[f'MAE_skill_vs_{reference}'] = 1 - out.MAE.to_numpy() / ref.MAE.reindex(idx).to_numpy()
-        out[f'RMSE_skill_vs_{reference}'] = 1 - out.RMSE.to_numpy() / ref.RMSE.reindex(idx).to_numpy()
+        ref_mae = ref.MAE.reindex(idx).to_numpy()
+        ref_rmse = ref.RMSE.reindex(idx).to_numpy()
+        out[f'MAE_skill_vs_{reference}'] = skill_score(out.MAE.to_numpy(), ref_mae)
+        out[f'RMSE_skill_vs_{reference}'] = skill_score(out.RMSE.to_numpy(), ref_rmse)
     return out
 
 
@@ -171,14 +216,25 @@ def attach_predictions(df, files, zone, time):
     names = []
     for f in files:
         p = read_table(f)
-        p[time] = pd.to_datetime(p[time], errors='raise')
-        p[zone] = pd.to_numeric(p[zone], errors='raise').astype('int64')
+        parsed_time = pd.to_datetime(p[time], errors='raise')
+        if (parsed_time.isna().any() or getattr(parsed_time.dt, 'tz', None) is not None
+                or not parsed_time.eq(parsed_time.dt.floor('h')).all()):
+            raise ValueError(f'{f}: 预测时间必须是纽约本地无时区整点')
+        p[time] = parsed_time
+        p[zone] = integer_values(p[zone], zone, positive=True)
         cols = [c for c in p.columns if c.startswith('pred_')]
         if not cols or p.duplicated([zone, time]).any():
-            raise ValueError(f'{f}: need unique zone-hour rows and pred_* columns')
+            raise ValueError(f'{f}: 需要唯一的区域—小时组合及 pred_* 预测字段')
         clash = set(cols) & (set(df.columns) | set(names))
         if clash:
-            raise ValueError(f'{f}: duplicate prediction columns {sorted(clash)}')
+            raise ValueError(f'{f}: 预测字段重复 {sorted(clash)}')
+        for col in cols:
+            raw_prediction = p[col].replace('', np.nan)
+            prediction = pd.to_numeric(raw_prediction, errors='coerce')
+            valid = prediction.dropna().to_numpy(dtype='float64')
+            if (raw_prediction.notna() & prediction.isna()).any() or not np.isfinite(valid).all() or (valid < 0).any():
+                raise ValueError(f'{f}: {col} 必须是非负有限数值；空值表示该时点无预测')
+            p[col] = prediction
         df = df.merge(p[[zone, time] + cols], on=[zone, time], how='left', validate='one_to_one')
         names += cols
     return df, names
@@ -209,7 +265,7 @@ def run(panel, output, predictions=(), zone='LocationID', time='pickup_hour',
     else:
         df['peak_flag'] = peak_flag(df[time], peak_hours)
         notes['peak_flag'] = f'default: non-holiday Mon-Fri, hours {list(peak_hours)}'
-    df['weekend'] = (df[time].dt.dayofweek >= 5).astype('int8')
+    df['weekend'] = (df[time].dt.day_of_week >= 5).astype('int8')
     if 'demand_group' in df:
         notes['demand_group'] = 'from stage 03'
     else:
@@ -246,23 +302,22 @@ def run(panel, output, predictions=(), zone='LocationID', time='pickup_hour',
     return metrics
 
 
-if __name__ == '__main__':
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--panel', required=True, help='zone-hour panel from stage 02/03')
-    ap.add_argument('--predictions', nargs='*', default=[],
-                    help='files with zone, time and pred_<model> columns')
-    ap.add_argument('--output-dir', default='data/eval')
-    ap.add_argument('--zone-col', default='LocationID')
-    ap.add_argument('--time-col', default='pickup_hour')
-    ap.add_argument('--target-col', default='pickup_count')
-    ap.add_argument('--eval-splits', nargs='+', default=['val', 'test'],
-                    choices=list(SPLITS))
-    ap.add_argument('--include-dst', action='store_true',
-                    help='also use/evaluate the 2 DST wall-clock hours (not recommended)')
-    ap.add_argument('--peak-hours', nargs='+', type=int, default=list(PEAK_HOURS),
-                    help='non-holiday weekday peak hours, used only if the panel has no peak_flag')
-    a = ap.parse_args()
-    m = run(a.panel, a.output_dir, a.predictions, a.zone_col, a.time_col, a.target_col,
-            a.eval_splits, a.include_dst, a.peak_hours)
-    print(m[m.grouping.eq('all')].to_string(index=False))
+def cli(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--panel', required=True, help='已验证的区域—小时面板文件')
+    parser.add_argument('--predictions', nargs='*', default=[], help='包含 pred_<模型名> 列的预测文件')
+    parser.add_argument('--output-dir', default='data/eval')
+    parser.add_argument('--zone-col', default='LocationID')
+    parser.add_argument('--time-col', default='pickup_hour')
+    parser.add_argument('--target-col', default='pickup_count')
+    parser.add_argument('--eval-splits', nargs='+', default=['val', 'test'], choices=list(SPLITS))
+    parser.add_argument('--include-dst', action='store_true', help='将两个夏令时特殊小时纳入评估')
+    parser.add_argument('--peak-hours', nargs='+', type=int, default=list(PEAK_HOURS))
+    args = parser.parse_args(argv)
+    if any(hour < 0 or hour > 23 for hour in args.peak_hours):
+        parser.error('高峰小时必须介于 0 至 23')
+    metrics = run(args.panel, args.output_dir, args.predictions, args.zone_col, args.time_col,
+                  args.target_col, args.eval_splits, args.include_dst, args.peak_hours)
+    print(metrics[metrics.grouping.eq('all')].to_string(index=False))
+    return 0

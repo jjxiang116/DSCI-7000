@@ -1,0 +1,99 @@
+import tempfile
+import unittest
+import warnings
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from team15_taxi.evaluation import attach_predictions, integer_values, load_panel, skill_score
+from team15_taxi.experiments import T, Y, Z, build_features, table_stability
+
+
+class DataContractTests(unittest.TestCase):
+    def make_csv(self, content):
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        path = Path(temp_dir.name) / "panel.csv"
+        path.write_text(content, encoding="utf-8")
+        return path
+
+    def test_unrelated_source_is_rejected_from_header_only(self):
+        path = self.make_csv(
+            "Active,Vehicle License Number,Name,Vehicle VIN Number\n"
+            "YES,123,Example,NOT_A_PANEL_ROW\n"
+        )
+        with self.assertRaisesRegex(ValueError, "缺少必需字段"):
+            load_panel(path, "LocationID", "pickup_hour", "pickup_count")
+
+    def test_zone_identifier_must_be_positive_integer(self):
+        with self.assertRaisesRegex(ValueError, "正整数"):
+            integer_values(pd.Series([1.5]), "LocationID", positive=True)
+        with self.assertRaisesRegex(ValueError, "正整数"):
+            integer_values(pd.Series([0]), "LocationID", positive=True)
+
+    def test_fractional_pickup_count_is_rejected(self):
+        path = self.make_csv(
+            "LocationID,pickup_hour,pickup_count\n"
+            "1,2024-01-01 00:00:00,1.5\n"
+        )
+        with self.assertRaisesRegex(ValueError, "非负整数"):
+            load_panel(path, "LocationID", "pickup_hour", "pickup_count")
+
+    def test_negative_external_prediction_is_rejected(self):
+        path = self.make_csv(
+            "LocationID,pickup_hour,pred_rf\n"
+            "1,2024-01-01 00:00:00,-0.5\n"
+        )
+        panel_keys = pd.DataFrame({
+            "LocationID": pd.Series(dtype="int64"),
+            "pickup_hour": pd.Series(dtype="datetime64[ns]"),
+        })
+        with self.assertRaisesRegex(ValueError, "非负有限数值"):
+            attach_predictions(panel_keys, [path], "LocationID", "pickup_hour")
+
+    def test_zero_reference_skill_is_nan_without_runtime_warning(self):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", RuntimeWarning)
+            result = skill_score([0.0, 1.0], [0.0, 0.0])
+        self.assertTrue(np.isnan(result).all())
+        self.assertFalse(any(issubclass(w.category, RuntimeWarning) for w in caught))
+
+    def test_stability_table_handles_zero_error_reference(self):
+        hours = pd.date_range("2024-01-01", periods=21 * 24, freq="h")
+        frame = pd.DataFrame({
+            Z: 1,
+            T: hours,
+            Y: 10,
+            "naive_168h": 10,
+            "rf_F2": 10,
+        })
+        _, summary = table_stability(
+            frame,
+            ["rf_F2"],
+            ["naive_168h"],
+            {("rf_F2", "naive_168h"): np.nan},
+        )
+        self.assertEqual(len(summary), 1)
+        self.assertTrue(np.isnan(summary.loc[0, "rel_min"]))
+        self.assertFalse(summary.loc[0, "stable"])
+
+    def test_lagged_and_rolling_features_do_not_read_target_or_future(self):
+        hours = pd.date_range("2024-01-01", periods=220, freq="h")
+        original = pd.DataFrame({Z: 1, T: hours, Y: np.arange(len(hours), dtype="int64")})
+        changed = original.copy()
+        changed.loc[200:, Y] += 10000
+        usable = pd.Series(True, index=original.index)
+        before = build_features(original, usable)
+        after = build_features(changed, usable)
+        target_hour = hours[200]
+        feature_columns = ["lag_1", "lag_24", "lag_168", "roll_mean_24", "roll_std_24", "roll_mean_168"]
+        a = before.loc[before[T].eq(target_hour), feature_columns].to_numpy()
+        b = after.loc[after[T].eq(target_hour), feature_columns].to_numpy()
+        np.testing.assert_allclose(a, b)
+        self.assertEqual(before.loc[before[T].eq(target_hour), "lag_1"].iloc[0], 199)
+        self.assertEqual(before.loc[before[T].eq(target_hour), "lag_24"].iloc[0], 176)
+
+
+if __name__ == "__main__":
+    unittest.main()
