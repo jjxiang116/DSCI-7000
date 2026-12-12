@@ -1,6 +1,9 @@
 ﻿file,field,type,definition,role
+zone_hour_panel.csv,datetime,本地时间文本,与pickup_hour完全一致的纽约无时区整点标签；全年8784个标签,任务书主表字段
 zone_hour_panel.csv,LocationID,整数,TLC区域对照表的唯一编号；与PULocationID一致,区域键
-zone_hour_panel.csv,pickup_hour,本地时间文本,纽约无时区整点标签；全年8784个标签,时间键
+zone_hour_panel.csv,Zone,字符串,TLC官方区域名称；由LocationID关联曼哈顿区域对照表,任务书主表字段
+zone_hour_panel.csv,pickup_hour,本地时间文本,纽约无时区整点标签；全年8784个标签；与datetime完全一致,时间键
+
 zone_hour_panel.csv,pickup_count,非负整数或空,通过覆盖代理筛查时取observed_count；其他情况为空,预测目标
 zone_hour_panel.csv,observed_count,非负整数,清洗后行程计数，掩蔽前保留；不可作为当前目标的模型输入,审计
 两表共有,split,字符串,train=1–9月；val=10月；test=11–12月,时间划分

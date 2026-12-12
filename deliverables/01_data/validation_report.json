@@ -1,9 +1,11 @@
 {
   "status": "PASS",
-  "checked_utc": "2026-12-12T19:08:04.002277+00:00",
-  "panel_manifest_sha256": "d250f255039edb963cd9271c6a2e960527d4a43771b2b2e1ad95840c15a50c57",
+  "checked_utc": "2026-12-12T20:04:47.564841+00:00",
+  "panel_manifest_sha256": "728a6275822250e53bd5528ded203e1acb1087f4b5217833b373c0da1cc5a82e",
   "checks": [
     "输入输出指纹",
+    "datetime与pickup_hour完全一致",
+    "Zone官方区域映射一致",
     "完整区域小时索引",
     "逐月与DST计数守恒",
     "覆盖参照及标记",

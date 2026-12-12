@@ -28,7 +28,7 @@
 
 | 模块 | 已有且可复核的内容 | 与 DOCX 指定交付的差异/待补项 |
 |---|---|---|
-| 成员1：数据工程 | `src/team15_taxi/data/cleaning.py`、`panel.py`、`validator.py`；13 项来源清单；完整小时面板、区域表、清洗摘要、覆盖/样本流及独立验证报告。 | 任务书所列 `cleaning_pipeline.py/notebook` 已合并为包内模块；质量说明由 CSV/JSON/Markdown 提供，没有单独的 `data_quality_report.docx/pdf`。面板现有字段为 `LocationID、pickup_hour、pickup_count...`，没有重复放入 `Zone`，也没有名为 `datetime` 的字段；需要用 `zone_lookup.csv` 关联区域名称，故不完全满足“主表至少含 datetime、LocationID、Zone、pickup_count”的字面字段要求。原始 Parquet 不随仓库或 ZIP 分发，只有清单/哈希和运行证据。 |
+| 成员1：数据工程 | `src/team15_taxi/data/cleaning.py`、`panel.py`、`validator.py`；13 项来源清单；完整小时面板、区域表、清洗摘要、覆盖/样本流及独立验证报告。 | 主表已补齐任务书字段 `datetime、LocationID、Zone、pickup_count`；`datetime` 与原有 `pickup_hour` 保持完全一致，`Zone` 由官方区域映射并经独立验证。任务书所列 `cleaning_pipeline.py/notebook` 已合并为包内模块；质量说明由 CSV/JSON/Markdown 提供，没有单独的 `data_quality_report.docx/pdf`。原始 Parquet 不随仓库或 ZIP 分发，只有清单/哈希和运行证据。 |
 | 成员2：RQ1 | `src/team15_taxi/eda.py`；描述统计、24 小时/工作日周末/月度/区域表；四张核心图及中文 RQ1 结果。图片标题、坐标、单位与数据来源已查看。 | 任务书文件名 `eda_analysis.ipynb/.py` 未单独生成；等效代码在 `src/`。指定 `RQ1_results.docx` 当前为 Markdown (`RQ1_results_zh.md`)；RQ1 图表有内容，但不是已排版的论文图表文件。 |
 | 成员3：季节性基线与 RF | 基线和模型实现在 `evaluation.py`、`experiments.py`；配置 JSON、总体比较表、共同测试预测压缩文件、验证调参和运行时间表均在。 | 未按任务书拆成 `baseline_rf.py/notebook`、`model_config.md`、`predictions_rf.csv`、`rq2_metrics.csv`、`RQ2_results.docx`；相关内容分别集中在源码、JSON/CSV 和统一论文初稿中。 |
 | 成员4：梯度提升与消融 | `experiments.py` 含 GBDT、特征配置/调参；特征增量 CSV、测试预测、运行时间及统一实验配置已提供。 | 未按指定名称生成 `gradient_boosting.py/notebook`、`feature_ablation.csv`、`predictions_gb.csv`、`model_config.md`、`RQ3_results.docx`；有汇总等效结果，但不是独立模块交付包。 |
@@ -44,7 +44,7 @@
 
 ## 四、交付前建议处理顺序
 
-1. **先补齐主表字段契约**：至少提供一个任务书明确列名的最终分析表（`datetime、LocationID、Zone、pickup_count`），或在交付说明中明确批准采用当前 `pickup_hour + zone_lookup` 的规范化两表结构；二者选其一并让组员复核。
+1. **主表字段契约已补齐**：最终面板现含 `datetime、LocationID、Zone、pickup_count`，并保留 `pickup_hour` 供既有分析代码使用；独立验证已覆盖时间别名一致性与官方区域映射。
 2. **补齐课程论文材料**：完成参考文献与 APA 格式、正文/图表编号及来源、完整论文整合稿；目前 `06_paper` 是方法和结果讨论初稿，不是最终论文。
 3. **补齐团队责任记录**：填写五位成员实际姓名与确认日期，并留存至少一次交叉复核记录，特别是 DOCX 指定的区域/一周独立复算、模型滞后检查及预测文件复算。
 4. **按课程提交偏好整理命名/格式**：如果老师要求 DOCX/PDF 或任务书列明的成员独立文件，应从当前汇总源码/CSV 中导出对应材料；如果允许程序化汇总包，则在最终提交说明中列明这些文件的等效路径，避免被当成缺交。

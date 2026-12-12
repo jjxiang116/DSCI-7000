@@ -224,7 +224,8 @@ class PanelTests(unittest.TestCase):
         pd.DataFrame({'pickup_hour':[str(cls.known)], 'reason':['人工注入的覆盖中断']}).to_csv(cls.gaps, index=False)
         cls.output = cls.root/'panel'
         cls.meta = panel.run(cls.cleaned, cls.output, batch_size=20000, known_gap_file=cls.gaps)
-        cls.p = pd.read_csv(cls.output/'zone_hour_panel.csv', parse_dates=['pickup_hour']).set_index(['LocationID', 'pickup_hour'])
+        cls.p = pd.read_csv(cls.output/'zone_hour_panel.csv', parse_dates=['datetime', 'pickup_hour']).set_index(['LocationID', 'pickup_hour'])
+        cls.panel_export = pd.read_csv(cls.output/'zone_hour_panel.csv', parse_dates=['datetime', 'pickup_hour'])
         cls.c = pd.read_csv(cls.output/'coverage_flag.csv', parse_dates=['pickup_hour']).set_index('pickup_hour')
 
     @classmethod
@@ -232,6 +233,9 @@ class PanelTests(unittest.TestCase):
         cls.tmp.cleanup()
 
     def test_01_full_grid(self):
+        self.assertEqual(list(self.panel_export.columns[:4]), ['datetime', 'LocationID', 'Zone', 'pickup_hour'])
+        self.assertTrue(self.panel_export['datetime'].equals(self.panel_export['pickup_hour']))
+        self.assertEqual(self.panel_export['Zone'].tolist(), self.panel_export['LocationID'].map({1:'A', 2:'B', 3:'C'}).tolist())
         self.assertEqual(len(self.p), 3*8784)
         self.assertTrue(self.p.index.is_unique)
         self.assertEqual(set(self.p.index.get_level_values(0)), {1, 2, 3})
@@ -468,7 +472,7 @@ def _create_pipeline():
             with zipfile.ZipFile(pending, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=5) as z:
                 for p in paths: z.write(p, p.relative_to(out))
                 # 字典内嵌在合并代码中，独立运行不需要额外 CSV 文件。
-                z.writestr('data_dictionary.csv', DATA_DICTIONARY_BYTES)
+                z.write(ROOT/'deliverables/07_appendix/data_dictionary.csv', 'data_dictionary.csv')
                 state.update(status='PASS', completed_utc=now(), result_zip=str(bundle),
                              scope='全年 Parquet 清洗、面板核验与模型共同测试集评估；覆盖异常仅为代理筛查，不证明官方源完整性')
                 z.writestr('run_status.json', json.dumps(state, ensure_ascii=False, indent=2))

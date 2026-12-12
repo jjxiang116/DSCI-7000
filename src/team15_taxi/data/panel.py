@@ -224,9 +224,11 @@ def _create_panel():
             gaps = read_known_gaps(known_gap_file, hours)
             cov = coverage_table(observed, hours, gaps, ratio, reference, min_reference)
             panel = observed.reset_index().merge(cov[['pickup_hour', 'split', 'dst_affected', 'coverage_flag', 'status']], on='pickup_hour', validate='many_to_one')
+            panel = panel.merge(zones[['LocationID', 'Zone']], on='LocationID', how='left', validate='many_to_one')
+            panel['datetime'] = panel['pickup_hour']
             # 只有通过覆盖代理筛查的小时才允许补零，其他小时所有区域均缺失。
             panel['pickup_count'] = panel['observed_count'].astype(float).where(panel['coverage_flag'].eq('usable_proxy'))
-            panel = panel[[*KEYS, 'pickup_count', 'observed_count', 'split', 'dst_affected', 'coverage_flag', 'status']]
+            panel = panel[['datetime', 'LocationID', 'Zone', 'pickup_hour', 'pickup_count', 'observed_count', 'split', 'dst_affected', 'coverage_flag', 'status']]
             if len(panel) != len(zones)*len(hours) or panel.duplicated(KEYS).any():
                 raise RuntimeError('面板索引不完整或重复')
             if any(panel.loc[panel['split'].eq(s), 'pickup_count'].notna().sum() == 0 for s in SPLITS):

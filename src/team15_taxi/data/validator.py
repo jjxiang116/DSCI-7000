@@ -66,8 +66,11 @@ def _create_validator():
         saved_zones = pd.read_csv(root / 'manhattan_zones.csv')
         require(integer_column(zones['LocationID']) and zones['LocationID'].gt(0).all() and not zones['LocationID'].duplicated().any() and zones['Borough'].eq('Manhattan').all(), '区域表错误')
         require(saved_zones.sort_values('LocationID').reset_index(drop=True).equals(zones.sort_values('LocationID').reset_index(drop=True)), '区域映射被改变')
-        p = pd.read_csv(root / 'zone_hour_panel.csv', parse_dates=['pickup_hour'])
+        p = pd.read_csv(root / 'zone_hour_panel.csv', parse_dates=['datetime', 'pickup_hour'], dtype={'Zone':'string'})
         c = pd.read_csv(root / 'coverage_flag.csv', parse_dates=['pickup_hour'], keep_default_na=False, na_values={'reference_median':[''], 'threshold':['']})
+        require(p['datetime'].equals(p['pickup_hour']), 'datetime 必须与 pickup_hour 完全一致')
+        zone_names = zones.set_index('LocationID')['Zone']
+        require(p['Zone'].notna().all() and p['Zone'].equals(p['LocationID'].map(zone_names).astype('string')), '面板 Zone 与官方区域映射不一致')
         require(integer_column(p['LocationID']) and not p.duplicated(KEYS).any(), '区域—小时键非法或重复')
         expected = pd.MultiIndex.from_product([sorted(zones['LocationID']), hours], names=KEYS)
         p = p.set_index(KEYS).sort_index()
@@ -147,7 +150,7 @@ def _create_validator():
         require(flow.set_index(['split', 'metric', 'unit'])['count'].to_dict() == expected_flow, '样本流程表数值或单位不一致')
         counts = {'zones':len(zones), 'hour_labels':len(hours), 'panel_rows':len(p), 'retained_trips':int(total.sum()), 'valid_target_rows':int(p['pickup_count'].notna().sum()), 'coverage_missing_hours':int(c['coverage_flag'].eq('missing').sum())}
         require(counts == m['counts'], '面板清单计数错误')
-        return {'status':'PASS', 'checked_utc':datetime.now(timezone.utc).isoformat(), 'panel_manifest_sha256':sha256_file(root/'panel_manifest.json'), 'checks':['输入输出指纹', '完整区域小时索引', '逐月与DST计数守恒', '覆盖参照及标记', '目标零值与缺失', '样本流程表', '时间分割'], 'counts':counts, 'coverage_verified':False, 'scope':'面板一致性验证；不独立证明真实数据覆盖；不验证特征完整或共同测试样本'}
+        return {'status':'PASS', 'checked_utc':datetime.now(timezone.utc).isoformat(), 'panel_manifest_sha256':sha256_file(root/'panel_manifest.json'), 'checks':['输入输出指纹', 'datetime与pickup_hour完全一致', 'Zone官方区域映射一致', '完整区域小时索引', '逐月与DST计数守恒', '覆盖参照及标记', '目标零值与缺失', '样本流程表', '时间分割'], 'counts':counts, 'coverage_verified':False, 'scope':'面板一致性验证；不独立证明真实数据覆盖；不验证特征完整或共同测试样本'}
 
     def cli(argv=None):
         parser = argparse.ArgumentParser(description='三、独立数据验证')
