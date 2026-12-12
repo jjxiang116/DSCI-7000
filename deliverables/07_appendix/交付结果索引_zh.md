@@ -6,7 +6,7 @@
 
 | 文件夹 | 内容 | 重点文件 |
 |---|---|---|
-| `00_admin/` | 业务场景与实现/验收要求映射 | `业务场景实现与验收对照_zh.md` |
+| `00_admin/` | 业务场景与实现/验收要求映射、DOCX 逐项交付复核 | `业务场景实现与验收对照_zh.md`、`DOCX逐项交付复核_zh.md` |
 | `01_data/` | 清洗、源文件清单、区域表、完整分析主面板、覆盖状态、样本流、核验报告 | `zone_hour_panel.csv`、`cleaning_summary.csv`、`validation_report.json` |
 | `02_eda/` | RQ1 整体/区域/时段/月度统计、训练期高峰规则审计及四图 | `RQ1_results_zh.md`、`peak_hour_audit.csv`、`figures/` |
 | `03_models/` | 总体模型指标、主模型比较、所有方法的共同测试预测 | `overall_model_metrics.csv`、`main_model_comparison.csv`、`test_predictions.csv.gz` |

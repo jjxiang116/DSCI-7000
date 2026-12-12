@@ -71,7 +71,7 @@
 
 | 路径 | 交付内容 |
 |---|---|
-| `deliverables/00_admin/` | DOCX 业务要求与实现文件、结果验收口径对照。 |
+| `deliverables/00_admin/` | DOCX 业务要求与实现文件、结果验收口径对照，以及按任务书逐项核对文件与指标的复核记录。 |
 | `deliverables/01_data/cleaning_summary.csv` | 2024 年逐月原始行数、过滤原因计数和保留记录数。 |
 | `deliverables/01_data/data_source_manifest.csv` | 13 个来源文件的字段、字节数、下载凭据状态及 SHA-256。 |
 | `deliverables/01_data/zone_lookup.csv` | 纳入的官方 Manhattan 区域编号及名称。 |
