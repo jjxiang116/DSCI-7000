@@ -1,0 +1,2 @@
+valid_zone_hour_rows,zone_count,valid_hour_labels_per_zone,observed_pickups_total,mean_pickups_per_zone_hour,median_pickups_per_zone_hour,std_pickups_per_zone_hour,max_pickups_per_zone_hour,zero_pickup_zone_hour_rows,zero_pickup_share,peak_zone_hour_share,dst_rows_excluded
+605958,69,8782,36392434,60.057683865878495,21.0,85.97381476482954,849,95937,0.15832285405919222,0.20006832156684126,138

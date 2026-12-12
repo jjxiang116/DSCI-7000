@@ -1,0 +1,35 @@
+{
+  "year": 2024,
+  "input_manifest_sha256": "e1195f6db118254f9d5afa1d1b8bd66f219d3cfcd81406433053d15188c9b72d",
+  "input_dir": "/vercel/share/v0-project/runs/TLC2024_20261212_190418_wah98jif/cleaned",
+  "coverage_verified": false,
+  "coverage_reference": "train",
+  "coverage_ratio": 0.1,
+  "min_reference_hours": 4,
+  "known_gap_sha256": null,
+  "timestamp_basis": "America/New_York local wall clock; DST fold unresolved",
+  "dst_labels": [
+    "2024-03-10 02:00:00",
+    "2024-11-03 01:00:00"
+  ],
+  "counts": {
+    "zones": 69,
+    "hour_labels": 8784,
+    "panel_rows": 606096,
+    "retained_trips": 36401708,
+    "valid_target_rows": 605958,
+    "coverage_missing_hours": 0
+  },
+  "python": "3.13.17",
+  "pandas": "3.1.2",
+  "numpy": "2.5.5",
+  "started_utc": "2026-12-12T20:02:54.657129+00:00",
+  "completed_utc": "2026-12-12T20:03:38.365135+00:00",
+  "outputs": {
+    "zone_hour_panel.csv": "6e32dfefad924fc8f9d9c9b939da7e320ef2d4d135c2150b6963331d4680cf4e",
+    "panel.log": "09494da4b1fc4a3696c1c21ea9aa35b934af87a5fc5624a99975a064d89e8140",
+    "coverage_flag.csv": "38788d7d8693af09d055fde9744c108dfa9ad52972c8fe4c0ad957ba177541d3",
+    "manhattan_zones.csv": "228b2cde19229d935634a16f23841d6bf2ac271f683bddc09d104de62c6f84d0",
+    "sample_flow.csv": "f7d8849278c6cf0c310c66d7bcbfab18c993e82556693ca4b2274875188d8b3a"
+  }
+}

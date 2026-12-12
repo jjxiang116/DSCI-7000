@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app.py": {
+      "excludeFiles": "{.env*,.git/**,.venv/**,.vercel/**,Team15_DSCI7000_五人小组任务分工.docx,build/**,data/**,deliverables/**,docs/**,runs/**,src/**,tests/**}"
+    }
+  }
+}

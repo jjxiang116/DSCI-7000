@@ -1,3 +1,18 @@
 .venv/
-.idea
+.env*
+build/
+.idea/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# 下载的行程与每次运行的大型派生结果
+/data/raw/
+/data/cleaned/
+/data/panel/
+/runs/
+/results/
+
+# 项目原始任务书按原仓库设置不参与分发
 Team15_DSCI7000_五人小组任务分工.docx
+.vercel
