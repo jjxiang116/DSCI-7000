@@ -1,7 +1,6 @@
 {
   "year": 2024,
   "input_manifest_sha256": "e1195f6db118254f9d5afa1d1b8bd66f219d3cfcd81406433053d15188c9b72d",
-  "input_dir": "/vercel/share/v0-project/runs/TLC2024_20261212_190418_wah98jif/cleaned",
   "coverage_verified": false,
   "coverage_reference": "train",
   "coverage_ratio": 0.1,
