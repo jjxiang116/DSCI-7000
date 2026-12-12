@@ -2,20 +2,24 @@
 
 本项目研究对象为 2024 年 NYC 黄色出租车已记录的上车行程，按 TLC Taxi Zone 与纽约当地小时聚合，比较季节性基线、随机森林和梯度提升模型。它不代表 Uber、Lyft、绿色出租车或全部潜在交通需求。数据字段、时间边界、过滤规则和验收口径以仓库中的小组任务书为准。
 
+## Vercel 部署入口
+
+`pyproject.toml` 将 `app:app` 配置为 Vercel Python Runtime 入口。部署服务只需 FastAPI，提供服务信息接口 `/` 与健康检查 `/health`；研究面板仍通过分析流水线和交付文件使用，不会由此 API 对外提供。分析流水线依赖作为 `analysis` 可选项，不进入 Vercel Function；`vercel.json` 同时排除本地虚拟环境、缓存及研究数据文件。
+
 ## 环境安装
 
 需要 Python 3.10 或更高版本。仓库提供 `uv.lock`，建议按锁文件安装：
 
 ```bash
-uv sync
-uv run team15-taxi --help
+uv sync --extra analysis
+uv run --extra analysis team15-taxi --help
 ```
 
-项目只提供一个业务入口；以下为等价启动形式：
+数据分析命令行只有一个业务入口；以下为等价启动形式：
 
 ```bash
-uv run team15-taxi --help
-uv run python -m team15_taxi --help
+uv run --extra analysis team15-taxi --help
+uv run --extra analysis python -m team15_taxi --help
 ```
 
 ## 完整流程
@@ -23,7 +27,7 @@ uv run python -m team15_taxi --help
 完整流程会从 NYC TLC 官方源下载缺失的 2024 年月度 Parquet 行程文件与区域对照表，并运行模型分析：
 
 ```bash
-uv run team15-taxi all --raw-dir data/raw --runs-dir runs
+uv run --extra analysis team15-taxi all --raw-dir data/raw --runs-dir runs
 ```
 
 若已提前下载全部官方 Parquet 与 `taxi_zone_lookup.csv`，可追加 `--no-download`，让流程仅检查本地文件。
@@ -41,13 +45,13 @@ uv run team15-taxi all --raw-dir data/raw --runs-dir runs
 ## 单独运行阶段
 
 ```bash
-uv run team15-taxi test
-uv run team15-taxi clean --help
-uv run team15-taxi panel --help
-uv run team15-taxi validate --help
-uv run team15-taxi baseline --help
-uv run team15-taxi eda --help
-uv run team15-taxi experiment --help
+uv run --extra analysis team15-taxi test
+uv run --extra analysis team15-taxi clean --help
+uv run --extra analysis team15-taxi panel --help
+uv run --extra analysis team15-taxi validate --help
+uv run --extra analysis team15-taxi baseline --help
+uv run --extra analysis team15-taxi eda --help
+uv run --extra analysis team15-taxi experiment --help
 ```
 
 `all` 的正式结果要求完整的全年官方 Parquet 数据与区域对照表。仓库不包含原始行程数据；程序不会把其他数据集、合成测试样本或不完整月份当作正式研究结果。

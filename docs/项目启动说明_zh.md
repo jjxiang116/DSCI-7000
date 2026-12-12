@@ -12,30 +12,30 @@
 - 首次完整运行需能访问 NYC TLC 官方文件地址。网络受限时，可先把 2024 年 1—12 月的官方黄色出租车 Parquet 文件及 `taxi_zone_lookup.csv` 放入 `data/raw/`。
 - 原始行程文件不会提交到 Git。仓库的 `data/raw/` 与每次运行目录 `runs/` 均已加入忽略规则。
 
-## 3. 安装与唯一启动入口
+## 3. 安装与唯一 CLI 启动入口
 
 在仓库根目录安装锁定依赖：
 
 ```bash
-uv sync
+uv sync --extra analysis
 ```
 
 查看全部命令：
 
 ```bash
-uv run team15-taxi --help
+uv run --extra analysis team15-taxi --help
 ```
 
-本项目只有一个业务启动入口：`team15-taxi`。完整年度业务流程用以下单条命令启动：
+数据分析流水线只有一个命令行启动入口：`team15-taxi`。完整年度业务流程用以下单条命令启动：
 
 ```bash
-uv run team15-taxi all --raw-dir data/raw --runs-dir runs
+uv run --extra analysis team15-taxi all --raw-dir data/raw --runs-dir runs
 ```
 
 也可用 Python 模块形式调用同一个入口：
 
 ```bash
-uv run python -m team15_taxi all --raw-dir data/raw --runs-dir runs
+uv run --extra analysis python -m team15_taxi all --raw-dir data/raw --runs-dir runs
 ```
 
 两种写法都会调用 `src/team15_taxi/main.py`，并非两套不同程序。首次执行时程序会下载缺少的官方文件；若文件已全部放入 `data/raw/`，可追加 `--no-download`，此时任何缺失月份都会报错退出，不会以人工样本或其他年份数据替代。
@@ -89,12 +89,12 @@ uv run python -m team15_taxi all --raw-dir data/raw --runs-dir runs
 通常从根目录使用同一 CLI 入口及子命令；参数用 `--help` 确认：
 
 ```bash
-uv run team15-taxi test
-uv run team15-taxi clean --help
-uv run team15-taxi panel --help
-uv run team15-taxi validate --help
-uv run team15-taxi eda --help
-uv run team15-taxi experiment --help
+uv run --extra analysis team15-taxi test
+uv run --extra analysis team15-taxi clean --help
+uv run --extra analysis team15-taxi panel --help
+uv run --extra analysis team15-taxi validate --help
+uv run --extra analysis team15-taxi eda --help
+uv run --extra analysis team15-taxi experiment --help
 ```
 
 单独运行阶段必须指定正确的上游输出目录。清洗和面板输出要求为新建空目录；不要把旧运行目录作为新阶段输出，以免覆盖或混合历史结果。
