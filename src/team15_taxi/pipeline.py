@@ -321,7 +321,7 @@ class PanelTests(unittest.TestCase):
         p.to_csv(path, index=False)
         with self.assertRaisesRegex(ValueError, '指纹'): validator.validate(tampered, self.cleaned)
         mp = tampered/'panel_manifest.json'
-        meta = json.loads(mp.read_text())
+        meta = json.loads(mp.read_text(encoding='utf-8'))
         meta['outputs'][path.name] = panel.sha256_file(path)
         mp.write_text(json.dumps(meta))
         with self.assertRaisesRegex(ValueError, '目标计数'): validator.validate(tampered, self.cleaned)
